@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>TURBO KUBA</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; touch-action: none; }
+  body { background: #090b14; overflow: hidden; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; color: #fff; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+
+  #hud {
+    position: fixed; top: 10px; left: 14px; right: 14px;
+    display: flex; justify-content: space-between; align-items: flex-start;
+    pointer-events: none; z-index: 10; text-shadow: 0 2px 6px rgba(0,0,0,0.85);
+  }
+  .hud-box {
+    background: linear-gradient(135deg, rgba(12, 18, 36, 0.78), rgba(24, 12, 42, 0.65));
+    padding: 8px 13px; border-radius: 12px;
+    border: 1.5px solid rgba(0, 240, 255, 0.55);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+  }
+  .title { font-size: 17px; font-weight: 900; letter-spacing: 1.5px; color: #ff2a78; }
+  .stat { font-size: 13px; font-weight: 700; margin-top: 2px; color: #eef2ff; }
+  .pos-badge { font-size: 20px; font-weight: 900; color: #ffd000; }
+  #speedometer { font-size: 24px; font-weight: 900; color: #00f0ff; text-align: right; line-height: 1.05; }
+  #nitro-bar-wrap {
+    width: 118px; height: 8px; background: rgba(255,255,255,0.15);
+    border-radius: 99px; overflow: hidden; margin-top: 6px; border: 1px solid rgba(255,255,255,0.25);
+  }
+  #nitro-bar {
+    width: 100%; height: 100%;
+    background: linear-gradient(90deg, #00f0ff, #ff2a78, #ffd000);
+    transition: width 0.06s linear;
+  }
+
+  #banner {
+    position: fixed; top: 22%; left: 50%; transform: translate(-50%, -50%);
+    background: rgba(10, 14, 28, 0.88); border: 2px solid #00f0ff;
+    padding: 14px 26px; border-radius: 14px; text-align: center;
+    font-size: 20px; font-weight: 900; letter-spacing: 1px;
+    display: none; z-index: 25; box-shadow: 0 10px 30px rgba(0,0,0,0.7);
+  }
+  #banner button {
+    margin-top: 12px; padding: 9px 20px; border: none; border-radius: 9px;
+    background: linear-gradient(90deg, #ff2a78, #00f0ff); color: #090b14;
+    font-weight: 900; font-size: 14px; cursor: pointer; pointer-events: auto;
+  }
+
+  #controls {
+    position: fixed; bottom: 16px; left: 16px; right: 16px;
+    display: flex; justify-content: space-between; align-items: flex-end;
+    pointer-events: none; z-index: 20;
+  }
+  .btn-group { display: flex; gap: 12px; pointer-events: auto; align-items: flex-end; }
+  .btn {
+    width: 72px; height: 72px; border-radius: 50%;
+    background: rgba(15, 22, 42, 0.45); border: 2.5px solid rgba(255, 255, 255, 0.65);
+    color: #fff; font-size: 23px; font-weight: 800;
+    display: flex; align-items: center; justify-content: center;
+    transition: transform 0.05s, background 0.05s, border-color 0.05s;
+  }
+  .btn.active { background: rgba(0, 240, 255, 0.5); border-color: #00f0ff; transform: scale(0.92); }
+  .btn-gas { border-color: #00ff78; height: 86px; width: 74px; border-radius: 18px; font-size: 15px; }
+  .btn-gas.active { background: rgba(0, 255, 120, 0.5); border-color: #00ff78; }
+  .btn-brake { border-color: #ff3b5c; height: 72px; width: 66px; border-radius: 18px; font-size: 14px; }
+  .btn-brake.active { background: rgba(255, 59, 92, 0.5); border-color: #ff3b5c; }
+
+  #rotate-msg {
+    display: none; position: fixed; inset: 0; background: #090b14; color: #fff;
+    z-index: 100; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 20px;
+  }
+  @media (orientation: portrait) {
+    #rotate-msg { display: flex; }
+  }
+</style>
+</head>
+<body>
+
+<div id="rotate-msg">
+  <h1 style="color:#ff2a78; margin-bottom:10px; font-size:26px;">TURBO KUBA</h1>
+  <p style="font-size:17px; color:#cbd5e1;">Obróć telefon poziomo, aby rozpocząć wyścig 3D!</p>
+</div>
+
+<div id="hud">
+  <div class="hud-box">
+    <div class="title">TURBO KUBA</div>
+    <div class="stat">POZYCJA: <span class="pos-badge" id="pos">1/4</span> &nbsp;|&nbsp; OKR: <span id="lap">1</span>/3</div>
+    <div class="stat">CZAS: <span id="time">0.0</span>s &nbsp;|&nbsp; REKORD: <span id="best">--</span></div>
+  </div>
+  <div class="hud-box">
+    <div id="speedometer">0 <span style="font-size:13px;">KM/H</span></div>
+    <div id="nitro-bar-wrap"><div id="nitro-bar"></div></div>
+  </div>
+</div>
+
+<div id="banner">
+  <div id="banner-text">WYŚCIG UKOŃCZONY</div>
+  <button id="restart-btn">ŚCIGAJ SIĘ PONOWNIE</button>
+</div>
+
+<canvas id="game"></canvas>
+
+<div id="controls">
+  <div class="btn-group">
+    <div class="btn" id="btn-left">◀</div>
+    <div class="btn" id="btn-right">▶</div>
+  </div>
+  <div class="btn-group">
+    <div class="btn btn-brake" id="btn-brake">HAM</div>
+    <div class="btn btn-gas" id="btn-gas">GAZ</div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d', { alpha: false });
+
+// Skala renderowania zoptymalizowana pod Moto G15 Power / słabsze GPU (stałe 60 FPS)
+let width, height;
+function resize() {
+  const scale = 0.72;
+  width = canvas.width = Math.max(480, Math.floor(window.innerWidth * scale));
+  height = canvas.height = Math.max(270, Math.floor(window.innerHeight * scale));
+}
+window.addEventListener('resize', resize);
+resize();
+
+// Stałe świata 3D i toru miejskiego
+const SEGMENT_LENGTH = 200;
+const ROAD_WIDTH = 2200;
+const CAMERA_DEPTH = 0.86;
+const DRAW_DISTANCE = 135;
+const TOTAL_LAPS = 3;
+
+const segments = [];
+
+function createBuilding(side, distanceFromRoad, widthFactor, heightVal, hue) {
+  return {
+    side, // -1 lewa, +1 prawa
+    offset: side * (ROAD_WIDTH * (1.28 + distanceFromRoad)),
+    w: ROAD_WIDTH * widthFactor,
+    h: heightVal,
+    hue,
+    winRows: 7,
+    winCols: 4
+  };
+}
+
+function addSegment(curve, y, buildings) {
+  const n = segments.length;
+  const prevY = n === 0 ? 0 : segments[n - 1].p2.world.y;
+  const even = Math.floor(n / 3) % 2 === 0;
+  segments.push({
+    index: n,
+    p1: { world: { x: 0, y: prevY, z: n * SEGMENT_LENGTH }, camera: {}, screen: {} },
+    p2: { world: { x: 0, y: y, z: (n + 1) * SEGMENT_LENGTH }, camera: {}, screen: {} },
+    curve,
+    buildings: buildings || [],
+    color: even ? {
+      road: '#242936',
+      pavement: '#3b4254',
+      rumble: '#ff2a78',
+      lane: '#e2e8f0'
+    } : {
+      road: '#1d212c',
+      pavement: '#303646',
+      rumble: '#f8fafc',
+      lane: '#1d212c'
+    }
+  });
+}
+
+function lastY() {
+  return segments.length === 0 ? 0 : segments[segments.length - 1].p2.world.y;
+}
+
+function easeIn(a, b, p) { return a + (b - a) * (p * p); }
+function easeInOut(a, b, p) { return a + (b - a) * ((-Math.cos(p * Math.PI) / 2) + 0.5); }
+
+function addRoad(enter, hold, leave, curve, y, cityTheme) {
+  const startY = lastY();
+  const endY = startY + (y * SEGMENT_LENGTH);
+  const total = enter + hold + leave;
+  const hues = [205, 225, 265, 330, 190];
+
+  for (let n = 0; n < total; n++) {
+    let c = 0;
+    if (n < enter) c = easeIn(0, curve, n / enter);
+    else if (n < enter + hold) c = curve;
+    else c = easeInOut(curve, 0, (n - enter - hold) / leave);
+
+    const py = easeInOut(startY, endY, n / total);
+    const bList = [];
+
+    // Wieżowce co kilka segmentów wzdłuż toru miejskiego
+    if (n % 8 === 0) {
+      const idx = segments.length + n;
+      const hL = (1800 + ((idx * 571) % 3600)) * cityTheme;
+      const hR = (1700 + ((idx * 823) % 3800)) * cityTheme;
+      bList.push(createBuilding(-1, (idx % 3) * 0.25, 0.52 + (idx % 3) * 0.12, hL, hues[idx % hues.length]));
+      bList.push(createBuilding(1, ((idx + 1) % 3) * 0.25, 0.52 + ((idx + 2) % 3) * 0.12, hR, hues[(idx + 2) % hues.length]));
+    }
+
+    addSegment(c, py, bList);
+  }
+}
+
+// Budowa zamkniętego toru miejskiego z podjazdami, zakrętami i szykanami
+addRoad(25, 35, 25, 0, 0, 1.0);       // Aleja startowa wśród wieżowców
+addRoad(25, 45, 25, 3.2, 18, 1.15);    // Długi łuk w prawo pod górę
+addRoad(25, 30, 25, 0, -18, 1.0);     // Zjazd w dół
+addRoad(25, 50, 25, -4.2, 0, 1.2);    // Ostry zakręt w lewo
+addRoad(20, 35, 20, 2.6, 12, 0.9);     // Szykana prawa
+addRoad(20, 35, 20, -2.6, -12, 0.9);   // Szykana lewa
+addRoad(25, 45, 25, 3.0, 0, 1.1);     // Łuk na finałową prostą
+addRoad(25, 35, 25, 0, 0, 1.0);       // Powrót na start/metę
+
+// Linia startu / mety
+for (let i = 0; i < 4; i++) {
+  segments[i].color.road = i % 2 === 0 ? '#f8fafc' : '#111827';
+  segments[i].color.rumble = '#00f0ff';
+}
+
+const TRACK_LENGTH = segments.length * SEGMENT_LENGTH;
+
+// Stan gracza
+let position = 0;
+let playerX = -0.35;
+let speed = 0;
+let nitro = 100;
+let nitroActive = false;
+
+const BASE_MAX_SPEED = SEGMENT_LENGTH * 64;
+const NITRO_MAX_SPEED = SEGMENT_LENGTH * 84;
+const ACCEL = BASE_MAX_SPEED / 3.4;
+const NITRO_ACCEL = BASE_MAX_SPEED * 1.15;
+const BREAKING = -BASE_MAX_SPEED * 1.2;
+const DECEL = -BASE_MAX_SPEED / 5.5;
+const OFF_ROAD_DECEL = -BASE_MAX_SPEED / 2.2;
+const OFF_ROAD_LIMIT = BASE_MAX_SPEED / 3.2;
+
+let lap = 1;
+let totalRaceTime = 0;
+let raceFinished = false;
+let bestRaceTime = localStorage.getItem('turboKubaBestRace') || null;
+if (bestRaceTime) document.getElementById('best').textContent = bestRaceTime + 's';
+
+// 3 przeciwników AI na torze
+const rivals = [
+  { name: 'APEX-9', x: 0.35, z: 900, speedFactor: 0.83, lap: 1, finished: false, color: '#00f0ff', accent: '#0284c7', phase: 0.4 },
+  { name: 'VOLT', x: -0.55, z: 1800, speedFactor: 0.87, lap: 1, finished: false, color: '#ffd000', accent: '#ea580c', phase: 1.7 },
+  { name: 'NOVA', x: 0.52, z: 2700, speedFactor: 0.90, lap: 1, finished: false, color: '#a855f7', accent: '#6d28d9', phase: 3.1 }
+];
+
+// Cząsteczki dymu i kurzu w przestrzeni 3D/ekranowej
+const particles = [];
+function spawnParticle(x, y, z, vx, vy, size, color, life) {
+  if (particles.length > 90) particles.shift();
+  particles.push({ x, y, z, vx, vy, size, color, life, maxLife: life });
+}
+
+// Sterowanie dotykowe i klawiatura
+const keys = { left: false, right: false, gas: false, brake: false };
+
+function bindTouch(id, key) {
+  const el = document.getElementById(id);
+  const start = (e) => { e.preventDefault(); keys[key] = true; el.classList.add('active'); };
+  const end = (e) => { e.preventDefault(); keys[key] = false; el.classList.remove('active'); };
+  el.addEventListener('touchstart', start, { passive: false });
+  el.addEventListener('touchend', end, { passive: false });
+  el.addEventListener('touchcancel', end, { passive: false });
+  el.addEventListener('mousedown', start);
+  el.addEventListener('mouseup', end);
+  el.addEventListener('mouseleave', end);
+}
+bindTouch('btn-left', 'left');
+bindTouch('btn-right', 'right');
+bindTouch('btn-gas', 'gas');
+bindTouch('btn-brake', 'brake');
+
+window.addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if (k === 'arrowleft' || k === 'a') keys.left = true;
+  if (k === 'arrowright' || k === 'd') keys.right = true;
+  if (k === 'arrowup' || k === 'w') keys.gas = true;
+  if (k === 'arrowdown' || k === 's') keys.brake = true;
+});
+window.addEventListener('keyup', e => {
+  const k = e.key.toLowerCase();
+  if (k === 'arrowleft' || k === 'a') keys.left = false;
+  if (k === 'arrowright' || k === 'd') keys.right = false;
+  if (k === 'arrowup' || k === 'w') keys.gas = false;
+  if (k === 'arrowdown' || k === 's') keys.brake = false;
+});
+
+function findSegment(z) {
+  const normZ = ((z % TRACK_LENGTH) + TRACK_LENGTH) % TRACK_LENGTH;
+  return segments[Math.floor(normZ / SEGMENT_LENGTH) % segments.length];
+}
+
+function projectPoint(wx, wy, wz, camX, camY, camZ, camYaw) {
+  const dx = wx - camX;
+  const dy = wy - camY;
+  const dz = wz - camZ;
+  // Lekkie pochylenie/skręt kamery w zakrętach dla poczucia prawdziwego 3D
+  const rotX = dx * Math.cos(camYaw) - dz * Math.sin(camYaw);
+  const rotZ = dx * Math.sin(camYaw) + dz * Math.cos(camYaw);
+  const safeZ = Math.max(12, rotZ);
+  const scale = CAMERA_DEPTH / safeZ;
+  return {
+    x: (width * 0.5) + scale * rotX * (width * 0.5),
+    y: (height * 0.52) - scale * dy * (height * 0.5),
+    w: scale * ROAD_WIDTH * (width * 0.5),
+    scale,
+    z: rotZ
+  };
+}
+
+function fillQuad(x1, y1, x2, y2, x3, y3, x4, y4, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.lineTo(x3, y3);
+  ctx.lineTo(x4, y4);
+  ctx.closePath();
+  ctx.fill();
+}
+
+// Rysowanie trójwymiarowego wieżowca miejskiego z oknami i odbiciami
+function drawBuilding3D(b, seg, camX, camY, camZ, camYaw, nextSeg) {
+  const z1 = seg.p1.world.z;
+  const z2 = nextSeg ? nextSeg.p1.world.z : z1 + SEGMENT_LENGTH * 3;
+  const baseX = seg.p1.world.x + b.offset;
+  const baseY = seg.p1.world.y;
+  const topY = baseY + b.h;
+
+  const pFrontL = projectPoint(baseX - b.w * 0.5, baseY, z1, camX, camY, camZ, camYaw);
+  const pFrontR = projectPoint(baseX + b.w * 0.5, baseY, z1, camX, camY, camZ, camYaw);
+  const pTopL   = projectPoint(baseX - b.w * 0.5, topY,  z1, camX, camY, camZ, camYaw);
+  const pTopR   = projectPoint(baseX + b.w * 0.5, topY,  z1, camX, camY, camZ, camYaw);
+
+  if (pFrontL.z < 40 || pFrontL.z > DRAW_DISTANCE * SEGMENT_LENGTH) return;
+
+  // Ściana boczna w głębi (daje efekt 3D bryły)
+  const pBackL  = projectPoint(baseX - b.w * 0.5, baseY, z2, camX, camY, camZ, camYaw);
+  const pBackR  = projectPoint(baseX + b.w * 0.5, baseY, z2, camX, camY, camZ, camYaw);
+  const pBackTL = projectPoint(baseX - b.w * 0.5, topY,  z2, camX, camY, camZ, camYaw);
+  const pBackTR = projectPoint(baseX + b.w * 0.5, topY,  z2, camX, camY, camZ, camYaw);
+
+  if (b.side < 0) {
+    fillQuad(pFrontR.x, pFrontR.y, pBackR.x, pBackR.y, pBackTR.x, pBackTR.y, pTopR.x, pTopR.y, `hsla(${b.hue}, 32%, 14%, 0.96)`);
+  } else {
+    fillQuad(pFrontL.x, pFrontL.y, pBackL.x, pBackL.y, pBackTL.x, pBackTL.y, pTopL.x, pTopL.y, `hsla(${b.hue}, 32%, 14%, 0.96)`);
+  }
+
+  // Fasada główna z odbiciem nieba/neonów
+  const wallGrad = ctx.createLinearGradient(0, pTopL.y, 0, pFrontL.y);
+  wallGrad.addColorStop(0, `hsl(${b.hue}, 45%, 24%)`);
+  wallGrad.addColorStop(0.65, `hsl(${b.hue}, 35%, 16%)`);
+  wallGrad.addColorStop(1, `hsl(${b.hue}, 50%, 10%)`);
+  fillQuad(pFrontL.x, pFrontL.y, pFrontR.x, pFrontR.y, pTopR.x, pTopR.y, pTopL.x, pTopL.y, wallGrad);
+
+  // Dach bryły
+  fillQuad(pTopL.x, pTopL.y, pTopR.x, pTopR.y, pBackTR.x, pBackTR.y, pBackTL.x, pBackTL.y, `hsl(${b.hue}, 40%, 30%)`);
+
+  // Podświetlone okna na większych bryłach
+  const faceW = Math.abs(pFrontR.x - pFrontL.x);
+  const faceH = Math.abs(pFrontL.y - pTopL.y);
+  if (faceW > 14 && faceH > 22) {
+    const cols = b.winCols;
+    const rows = Math.min(10, Math.max(3, Math.floor(faceH / 16)));
+    for (let r = 1; r < rows; r++) {
+      const ty = pTopL.y + (faceH * (r / rows));
+      const winH = Math.max(2, (faceH / rows) * 0.42);
+      for (let c = 0; c < cols; c++) {
+        if (((r * 7 + c * 13 + b.hue) % 3) === 0) continue;
+        const frac = (c + 0.25) / cols;
+        const winW = Math.max(2, (faceW / cols) * 0.5);
+        const wx = pFrontL.x + faceW * frac;
+        ctx.fillStyle = ((r + c) % 4 === 0) ? 'rgba(0, 240, 255, 0.55)' : 'rgba(255, 224, 130, 0.55)';
+        ctx.fillRect(wx, ty, winW, winH);
+      }
+    }
+  }
+}
+
+// Rysowanie samochodu sportowego 3D (z maską, kabiną, skrzydłem, kołami, światłami i płomieniami nitro)
+function drawSportCar3D(screenX, screenY, scaleFactor, bodyColor, accentColor, steerAngle, isBraking, isNitro, isPlayer) {
+  const w = Math.max(12, 165 * scaleFactor);
+  const h = Math.max(8, 86 * scaleFactor);
+  const tilt = steerAngle * (isPlayer ? 9 : 5) * Math.min(1.4, scaleFactor * 1.2);
+  const cx = screenX + tilt;
+  const cy = screenY + (isPlayer ? Math.sin(performance.now() * 0.035) * 1.5 : 0);
+
+  ctx.save();
+
+  // Cień 3D na asfalcie
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.58)';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + h * 0.44, w * 0.58, h * 0.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 4 koła 3D (tylne większe, przednie lekko w głębi)
+  const rearWheelW = w * 0.17;
+  const rearWheelH = h * 0.36;
+  const frontWheelW = w * 0.14;
+  const frontWheelH = h * 0.26;
+
+  // Przednie koła (w głębi)
+  ctx.fillStyle = '#0b0e17';
+  ctx.fillRect(cx - w * 0.46, cy - h * 0.12, frontWheelW, frontWheelH);
+  ctx.fillRect(cx + w * 0.46 - frontWheelW, cy - h * 0.12, frontWheelW, frontWheelH);
+
+  // Tylne koła z felgami
+  ctx.fillStyle = '#090b10';
+  ctx.fillRect(cx - w * 0.53, cy + h * 0.08, rearWheelW, rearWheelH);
+  ctx.fillRect(cx + w * 0.53 - rearWheelW, cy + h * 0.08, rearWheelW, rearWheelH);
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillRect(cx - w * 0.48, cy + h * 0.17, rearWheelW * 0.45, rearWheelH * 0.45);
+  ctx.fillRect(cx + w * 0.48 - rearWheelW * 0.45, cy + h * 0.17, rearWheelW * 0.45, rearWheelH * 0.45);
+
+  // Dolny dyfuzor i karoseria 3D z efektem odbicia
+  const bodyGrad = ctx.createLinearGradient(cx - w * 0.5, cy - h * 0.25, cx + w * 0.5, cy + h * 0.32);
+  bodyGrad.addColorStop(0, accentColor);
+  bodyGrad.addColorStop(0.45, bodyColor);
+  bodyGrad.addColorStop(1, '#111827');
+
+  ctx.fillStyle = bodyGrad;
+  ctx.beginPath();
+  ctx.moveTo(cx - w * 0.48, cy + h * 0.26);
+  ctx.lineTo(cx - w * 0.42, cy - h * 0.16);
+  ctx.lineTo(cx + w * 0.42, cy - h * 0.16);
+  ctx.lineTo(cx + w * 0.48, cy + h * 0.26);
+  ctx.closePath();
+  ctx.fill();
+
+  // Pasek wyścigowy przez maskę/dach
+  ctx.fillStyle = 'rgba(255,255,255,0.25)';
+  ctx.fillRect(cx - w * 0.06, cy - h * 0.42, w * 0.12, h * 0.65);
+
+  // Kabina 3D i przyciemniona szyba z odbiciem
+  const cabinGrad = ctx.createLinearGradient(cx, cy - h * 0.46, cx, cy - h * 0.14);
+  cabinGrad.addColorStop(0, '#38bdf8');
+  cabinGrad.addColorStop(0.4, '#0f172a');
+  cabinGrad.addColorStop(1, '#020617');
+
+  ctx.fillStyle = cabinGrad;
+  ctx.beginPath();
+  ctx.moveTo(cx - w * 0.33, cy - h * 0.16);
+  ctx.lineTo(cx - w * 0.24, cy - h * 0.45);
+  ctx.lineTo(cx + w * 0.24, cy - h * 0.45);
+  ctx.lineTo(cx + w * 0.33, cy - h * 0.16);
+  ctx.closePath();
+  ctx.fill();
+
+  // Tylne skrzydło (spoiler) na słupkach 3D
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(cx - w * 0.28, cy - h * 0.25, w * 0.05, h * 0.14);
+  ctx.fillRect(cx + w * 0.23, cy - h * 0.25, w * 0.05, h * 0.14);
+  ctx.fillStyle = accentColor;
+  ctx.fillRect(cx - w * 0.48, cy - h * 0.31, w * 0.96, h * 0.08);
+
+  // Światła tylne / hamowania
+  ctx.fillStyle = isBraking ? '#ff1e42' : '#991b1b';
+  ctx.fillRect(cx - w * 0.42, cy + h * 0.02, w * 0.24, h * 0.09);
+  ctx.fillRect(cx + w * 0.18, cy + h * 0.02, w * 0.24, h * 0.09);
+
+  // Płomienie Nitro z wydechów
+  if (isNitro) {
+    const flameLen = h * (0.28 + Math.random() * 0.25);
+    const exOffsets = [-w * 0.24, w * 0.24];
+    for (const ex of exOffsets) {
+      ctx.fillStyle = '#00f0ff';
+      ctx.beginPath();
+      ctx.moveTo(cx + ex - w * 0.06, cy + h * 0.24);
+      ctx.lineTo(cx + ex + w * 0.06, cy + h * 0.24);
+      ctx.lineTo(cx + ex + (Math.random() - 0.5) * w * 0.08, cy + h * 0.24 + flameLen);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(cx + ex, cy + h * 0.25, w * 0.035, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  ctx.restore();
+}
+
+function resetRace() {
+  position = 0;
+  playerX = -0.35;
+  speed = 0;
+  nitro = 100;
+  nitroActive = false;
+  lap = 1;
+  totalRaceTime = 0;
+  raceFinished = false;
+  particles.length = 0;
+
+  rivals[0].x = 0.35; rivals[0].z = 900; rivals[0].lap = 1; rivals[0].finished = false;
+  rivals[1].x = -0.55; rivals[1].z = 1800; rivals[1].lap = 1; rivals[1].finished = false;
+  rivals[2].x = 0.52; rivals[2].z = 2700; rivals[2].lap = 1; rivals[2].finished = false;
+
+  document.getElementById('banner').style.display = 'none';
+}
+
+document.getElementById('restart-btn').addEventListener('click', resetRace);
+
+const uiPos = document.getElementById('pos');
+const uiLap = document.getElementById('lap');
+const uiTime = document.getElementById('time');
+const uiBest = document.getElementById('best');
+const uiSpeed = document.getElementById('speedometer');
+const uiNitro = document.getElementById('nitro-bar');
+const uiBanner = document.getElementById('banner');
+const uiBannerText = document.getElementById('b
